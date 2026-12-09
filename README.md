@@ -71,8 +71,12 @@ export OPENAI_API_KEY=...       # 用 OpenAI 时
 ## 跑测试
 
 ```bash
+pip install -r requirements-dev.txt   # 主要是 pytest
 python -m pytest tests/ -v
 ```
+
+> `tests/test_web_ui.py` 需要 Playwright，没装会自动跳过（不会让测试失败）。
+> 想跑就 `pip install playwright && playwright install chromium`。
 
 | 文件 | 说明 |
 |------|------|

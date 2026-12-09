@@ -1,0 +1,7 @@
+# 开发/测试依赖
+# 跑测试：pip install -r requirements-dev.txt
+pytest>=8.0.0
+
+# 可选：端到端界面测试（tests/test_web_ui.py）
+# 没装会自动跳过，不会让测试收集失败
+# playwright>=1.40.0
