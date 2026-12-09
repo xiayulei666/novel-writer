@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>写小说 - AI 辅助创作工具</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+<!-- ===== 工具栏 ===== -->
+<div class="toolbar">
+    <h1>📖 写小说</h1>
+    <div class="project-dropdown" id="projectDropdown">
+        <button class="dropdown-trigger" onclick="toggleProjectDropdown()">
+            <span id="currentProjectName">— 选择项目 —</span>
+            <span class="dropdown-arrow">▼</span>
+        </button>
+        <div class="dropdown-menu" id="projectDropdownMenu"></div>
+    </div>
+    <button class="btn" onclick="showModal('newProjectModal')">📁 新建</button>
+    <button class="btn" onclick="showModal('importProjectModal')">📥 导入</button>
+    <button class="btn" onclick="exportCurrentProject()">📤 导出</button>
+    <button class="btn" onclick="saveNovel()">💾 保存</button>
+    <button class="btn" id="btnNovelSettings" onclick="showNovelSettings()">📖 小说设置</button>
+    <button class="btn" onclick="showModal('settingsModal')">⚙️ 设置</button>
+    <div class="status">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">未连接</span>
+    </div>
+</div>
+
+<div class="main-container">
+
+    <!-- 左侧边栏 -->
+    <div class="sidebar">
+        <div class="novel-card">
+            <div class="novel-card-title">
+                <span onclick="showNovelSettings()">📖 <span id="novelTitleDisplay">—</span></span>
+                <span class="edit-btn" onclick="showNovelSettings()">编辑</span>
+            </div>
+            <div class="novel-card-summary" id="novelSummary">选择或创建一个项目开始创作</div>
+        </div>
+        <div class="chapter-list-header">
+            <span>📖 章节</span>
+            <span id="chapterCount">—</span>
+        </div>
+        <div class="chapter-list" id="chapterList">
+            <div class="empty-state" style="padding:30px 10px;">
+                <div class="icon">📝</div>
+                <p>暂无章节</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主内容 -->
+    <div class="content-area">
+        <div class="tabs" id="tabsBar">
+            <div class="tab active" data-tab="outline" onclick="switchTab(this)">📋 大纲</div>
+            <div class="tab" data-tab="content" onclick="switchTab(this)">📄 章节内容</div>
+            <div class="tab" data-tab="export" onclick="switchTab(this)">📥 导出</div>
+        </div>
+
+        <div class="editor-wrap">
+            <!-- 章节大纲编辑器 -->
+            <div class="editor" id="tabOutline">
+                <div class="field"><label>章节标题</label><input type="text" id="chTitle" placeholder="请输入章节标题"></div>
+                <div class="field"><label>章节大纲</label><textarea id="chOutline" class="large" placeholder="本章的情节发展..." style="min-height:200px;width:100%;box-sizing:border-box;"></textarea></div>
+                <div class="field"><label>章节要求（可选）</label><textarea id="chRequirement" class="large" placeholder="如：增加更多对话，突出主角内心挣扎，修改结尾使其更悬念..." style="min-height:200px;width:100%;box-sizing:border-box;"></textarea></div>
+                <div class="field">
+                    <label>章节目标字数（不填则使用默认值）</label>
+                    <input type="number" id="chWordCount" onfocus="onWordFieldFocus('ch')" oninput="calcChapterWordCount()" placeholder="如：3000" style="width:160px;">
+                    <span class="word-calc" id="chWordCountHint"></span>
+                    <span style="margin-left: 10px;">每节字数：</span>
+                    <input type="number" id="sectionWordCount" onfocus="onWordFieldFocus('sec')" oninput="calcChapterWordCount()" value="1500" style="width:80px;" placeholder="1500">
+
+                    <button type="button" id="btnGenSectionOutlines" onclick="genSectionOutlines()" style="margin-left: 5px;background:#9333ea;color:white;">🤖 AI分节</button>
+                    <span id="sectionCountHint" style="margin-left: 10px;color:#888;font-size:12px;"></span>
+                </div>
+                <div class="field" id="sectionsPreview" style="display:none;">
+                    <label>节预览</label>
+                    <div id="sectionsPreviewContent" style="background:#f8f9fa;padding:10px;border-radius:4px;font-size:12px;max-height:200px;overflow-y:auto;"></div>
+                </div>
+                <div class="field">
+                    <label>大纲状态</label>
+                    <div style="display:flex;gap:10px;align-items:center;">
+                        <span class="status-tag pending" id="outlineStatusTag">未确认</span>
+                        <span style="font-size:12px;color:#888;" id="outlineStatusText">确认大纲后可生成章节内容</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 章节内容编辑器 -->
+            <div class="editor hidden" id="tabContent">
+                <div class="field" style="display:flex;flex-direction:column;flex:1;overflow:hidden;">
+                    <label>正文</label>
+                    <textarea id="chContent" class="content-area" placeholder="正文内容..." style="flex:1;min-height:400px;"></textarea>
+                </div>
+            </div>
+
+            <!-- 导出视图 -->
+            <div class="editor hidden" id="tabExport">
+                <div style="max-width: 500px;">
+                    <div class="field"><label>导出文件名</label><input type="text" id="exportFilename" style="font-size:14px;padding:10px;"></div>
+                    <div class="field">
+                        <label>导出范围</label>
+                        <div style="display:flex;gap:10px;align-items:center;margin-top:5px;">
+                            <select id="exportRange" style="width:auto;padding:6px 10px;">
+                                <option value="all">全部章节</option>
+                                <option value="done">仅已完成</option>
+                            </select>
+                            <span id="exportRangeHint" style="font-size:12px;color:#888;"></span>
+                        </div>
+                    </div>
+                    <div class="field">
+                        <label>格式</label>
+                        <select id="exportFormat" style="width:auto;padding:6px 10px;">
+                            <option value="txt">txt（纯文本）</option>
+                            <option value="md">md（Markdown）</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>选项</label>
+                        <div style="margin-top:5px;">
+                            <label style="font-size:12px;display:flex;align-items:center;gap:6px;margin-bottom:4px;"><input type="checkbox" id="exportIncludeOutline"> 包含章节大纲</label>
+                            <label style="font-size:12px;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="exportIncludeTitle" checked> 包含章节标题</label>
+                        </div>
+                    </div>
+                    <div style="display:flex;gap:10px;margin-top:16px;">
+                        <button class="btn-primary" style="padding:10px 24px;font-size:14px;" onclick="doExport()">📥 导出文件</button>
+                        <button class="btn-secondary" style="padding:10px 24px;font-size:14px;" onclick="previewExport()">👁️ 预览</button>
+                    </div>
+                    <div id="exportPreview" style="margin-top:16px;display:none;">
+                        <div style="font-size:12px;color:#888;margin-bottom:8px;">预览（前500字）：</div>
+                        <div id="exportPreviewContent" style="border:1px solid var(--border);padding:12px;font-size:13px;white-space:pre-wrap;max-height:300px;overflow-y:auto;background:#fafafa;border-radius:4px;line-height:1.7;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 小说设置视图 -->
+            <div class="editor hidden" id="viewNovelSettings" style="padding:0;">
+                <div style="padding:20px 28px;" class="novel-settings">
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+                        <h2 style="font-size:16px;color:var(--primary);">📖 小说全局设置</h2>
+                        <button class="btn-success" style="padding:7px 16px;" onclick="saveNovelSettings()">💾 保存设置</button>
+                    </div>
+
+                    <div class="section-title">基本信息</div>
+                    <div class="field"><label>小说标题</label><input type="text" id="nsTitle" style="font-size:15px;padding:10px;font-weight:bold;"></div>
+                    <div class="field-row">
+                        <div class="field">
+                            <label>目标总字数</label>
+                            <input type="number" id="nsTotalWords" oninput="calcTotalWords()" onfocus="onWordFieldFocus('total')" style="padding:9px 10px;">
+                            <div class="word-calc" id="nsTotalHint"></div>
+                        </div>
+                        <div class="field">
+                            <label>单章目标字数</label>
+                            <input type="number" id="nsPerChapterWords" oninput="calcTotalWords()" onfocus="onWordFieldFocus('per')" placeholder="不填则平均分配" style="padding:9px 10px;">
+                            <div class="word-calc" id="nsPerChapterHint"></div>
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field">
+                            <label>目标章节数</label>
+                            <input type="number" id="nsTargetChapters" oninput="calcTotalWords()" onfocus="onWordFieldFocus('chapters')" style="padding:9px 10px;">
+                        </div>
+                    </div>
+
+                    <div class="section-title">世界观/背景设定</div>
+                    <div class="field"><textarea id="nsWorld" class="large" placeholder="故事发生的宏观背景和世界观设定，支持大篇幅输入..."></textarea></div>
+
+                    <div class="section-title">风格/基调</div>
+                    <div class="field"><textarea id="nsStyle" class="large" placeholder="如：科幻悬疑，叙事风格冷峻，节奏紧凑，对话简洁有力，注重心理描写..."></textarea></div>
+
+                    <div class="section-title">主线剧情</div>
+                    <div class="field"><textarea id="nsPlot" class="large" placeholder="故事的主要情节线，核心冲突和高潮..."></textarea></div>
+
+                    <div class="section-title">主要人物</div>
+                    <div class="field"><textarea id="nsChars" class="large" placeholder="列出所有重要角色及其背景、性格、动机..."></textarea></div>
+
+                    <div class="section-title">重要道具/物品（追踪状态变化）</div>
+                    <div class="field"><textarea id="nsItems" class="large" placeholder="列出需要追踪状态变化的关键道具，如：黑色项圈[持有者:男主,位置:脖颈,状态:佩戴中]..."></textarea></div>
+                    <div style="font-size:11px;color:var(--text-secondary);margin-bottom:8px;">
+                        格式：物品名[持有者:xxx, 位置:xxx, 状态:xxx]，多个物品换行
+                    </div>
+
+                    <div class="section-title">普通道具（仅用于场景描写）</div>
+                    <div class="field"><textarea id="nsOrdItems" class="large" placeholder="仅用于场景/氛围描写的道具，不需要追踪状态变化，如：红酒杯、医院床单、窗帘..."></textarea></div>
+                    <button class="btn-secondary" style="padding:3px 10px;font-size:11px;margin-top:4px;" onclick="supplementOrdinaryItems()">🤖 大模型补充普通道具</button>
+
+                    <!-- 世界状态 -->
+                    <div style="margin-top:8px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+                            <span class="section-title" style="margin-bottom:0;">🌍 世界状态</span>
+                            <div style="display:flex;gap:6px;">
+                                <button class="btn-secondary" style="padding:3px 10px;font-size:11px;" onclick="loadWorldState()">🔄 加载</button>
+                                <button class="btn-primary" style="padding:3px 10px;font-size:11px;" onclick="confirmAndGenerateWorldState()">✅ 确认以上内容</button>
+                                <button class="btn-success" style="padding:3px 10px;font-size:11px;" onclick="saveWorldState()">💾 保存</button>
+                            </div>
+                        </div>
+                        <div id="worldStatePanel" style="background:var(--bg-secondary);border:1px solid var(--border);border-radius:8px;padding:12px;display:none;">
+                            <div style="font-size:11px;color:var(--text-secondary);margin-bottom:8px;">当前世界状态（JSON，可直接编辑）</div>
+                            <textarea id="worldStateEditor" style="width:100%;min-height:200px;padding:8px;font-size:11px;border:1px solid var(--border);border-radius:6px;background:var(--bg-primary);color:var(--text-primary);font-family:monospace;resize:vertical;"></textarea>
+                            <div id="worldStateStatus" style="font-size:11px;color:var(--success);margin-top:4px;"></div>
+                        </div>
+                    </div>
+
+                    <div class="section-title" style="display:flex;align-items:center;justify-content:space-between;">
+                        <span>全本章节大纲一览</span>
+                        <div style="display:flex;gap:6px;">
+                            <button class="btn-secondary" style="padding:4px 10px;font-size:11px;" onclick="previewBatchPrompt()">👁 预览提示词</button>
+                            <button class="btn-secondary" style="padding:4px 10px;font-size:11px;" onclick="batchGenOutlines()">🤖 批量生成大纲</button>
+                                <button class="btn-secondary" style="padding:4px 10px;font-size:11px;" onclick="clearAllOutlines()">🗑️ 清空大纲</button>
+                                <button class="btn-secondary" style="padding:4px 10px;font-size:11px;" onclick="clearAllContent()">🗑️ 清空内容</button>
+                            <button class="btn-success" style="padding:4px 10px;font-size:11px;" onclick="batchConfirmOutlines()">✅ 确认全部大纲</button>
+                            <button class="btn-secondary" style="padding:4px 10px;font-size:11px;color:var(--error);border-color:var(--error);" onclick="batchUnconfirmOutlines()">❌ 取消全部确认</button>
+                            <span style="width:12px;display:inline-block;"></span>
+                            <label style="font-size:11px;cursor:pointer;user-select:none;"><input type="checkbox" id="forceGenAll" style="width:13px;height:13px;vertical-align:middle;" title="勾选则覆盖已有正文"> 覆盖</label>
+                            <button class="btn-primary" id="btnBatchGenAll" onclick="batchGenAll();" style="padding:4px 10px;font-size:11px;background:var(--success);">🚀 一键生成所有</button>
+                            <button class="btn-secondary" id="btnStopGenAll" onclick="stopGenAllContent()" disabled style="padding:4px 10px;font-size:11px;background:var(--error);color:white;">⏹ 停止内容生成</button>
+                        </div>
+                    </div>
+                    <table class="outline-table">
+                        <thead>
+                            <tr>
+                                <th class="ch-num">#</th>
+                                <th class="ch-title-cell">章节</th>
+                                <th class="ch-words-cell">目标字数</th>
+                                <th class="ch-synopsis-cell">章节大纲</th>
+                                <th class="ch-status-cell">状态</th>
+                                <th class="ch-action-cell">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="outlineTableBody"></tbody>
+                    </table>
+
+                    <!-- 批量预览结果显示 -->
+                    <div id="batchPreviewArea" style="margin-top:16px;display:none;">
+                        <div style="font-size:12px;color:var(--text-secondary);margin-bottom:6px;">📋 批量预览结果：</div>
+                        <textarea id="batchPreviewContent" readonly style="width:100%;min-height:150px;padding:10px;font-size:11px;border:1px solid var(--border);border-radius:6px;background:var(--bg-secondary);color:var(--text-primary);line-height:1.5;resize:vertical;"></textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 操作栏 -->
+        <div class="action-bar" id="chapterActionBar">
+            <button class="btn-secondary" onclick="previewChapterPrompt('outline')" style="font-size:12px;">👁 预览大纲提示词</button>
+            <button class="btn-primary" id="btnGenOutline" onclick="genOutline()">🤖 生成大纲</button>
+            <button class="btn-secondary" onclick="saveOutline()">💾 保存大纲</button>
+            <button class="btn-success" id="btnConfirm" onclick="confirmOutline()">✅ 确认</button>
+            <span style="width:8px;display:inline-block;"></span>
+            <button class="btn-secondary" onclick="previewChapterPrompt('content')" style="font-size:12px;">👁 预览内容提示词</button>
+            <button class="btn-primary" id="btnGenContent" onclick="genContent();" disabled style="background:var(--warning);">📄 生成内容</button>
+            <button class="btn-secondary" id="btnRegen" onclick="regenContent()" disabled>🔄 重新生成</button>
+            <button class="btn" onclick="saveContent()">💾 保存正文</button>
+            <button class="btn-danger" id="btnStopGen" onclick="stopGenAll();" disabled style="display:none;">⏹ 停止</button>
+        </div>
+
+        <!-- 进度显示区域 -->
+        <div id="batchProgressArea" style="margin-top:10px;display:none;">
+            <div style="display:flex;align-items:center;gap:10px;padding:10px;background:var(--bg-secondary);border-radius:6px;border:1px solid var(--border);">
+                <span id="batchProgressSpinner" style="display:none;font-size:14px;animation:spin 1s linear infinite;">⟳</span>
+                <span id="batchProgressText" style="font-size:12px;color:var(--text-primary);">准备中...</span>
+                <div style="flex:1;height:6px;background:var(--bg-primary);border-radius:3px;overflow:hidden;">
+                    <div id="batchProgressBar" style="height:100%;width:0%;background:var(--success);transition:width 0.3s;"></div>
+                </div>
+                <span id="batchProgressPercent" style="font-size:11px;color:var(--text-secondary);min-width:40px;">0%</span>
+            </div>
+        </div>
+
+        <!-- 提示词编辑区 -->
+        <div style="margin-top:10px;">
+            <label style="font-size:12px;color:var(--text-secondary);margin-bottom:4px;display:block;">提示词（可编辑）</label>
+            <textarea id="promptPreview" style="width:100%;min-height:300px;padding:10px;font-size:12px;border:1px solid var(--border);border-radius:6px;background:var(--bg-secondary);color:var(--text-primary);line-height:1.5;resize:vertical;box-sizing:border-box;">连接模型后点击「👁 预览」查看提示词</textarea>
+        </div>
+    </div>
+
+    <!-- 右侧面板 -->
+    <div class="right-panel">
+        <div class="panel-block">
+            <h4>🔗 模型连接</h4>
+            <div class="form-group"><label>服务类型</label>
+                <select id="cfgServiceType" onchange="onRightPanelModelTypeChange()" style="padding:6px;width:100%;">
+                    <option value="textgen-webui">TextGen WebUI（gemma4等）</option>
+                    <option value="ollama">Ollama（本地）</option>
+                    <option value="minimax">MiniMax（云端）</option>
+                    <option value="openai">OpenAI 兼容</option>
+                    <option value="lmstudio">LM Studio</option>
+                </select>
+            </div>
+            <div class="form-group"><label>主机地址</label><input type="text" id="cfgHost" value="192.168.1.100" placeholder="如：192.168.1.100"></div>
+            <div class="form-group"><label>端口</label><input type="number" id="cfgPort" value="1324" placeholder="1324"></div>
+            <div class="form-group" id="cfgApiEndpointField" style="display:none;">
+                <label>API Endpoint</label>
+                <input type="text" id="cfgApiEndpoint" placeholder="https://api.minimaxi.com/anthropic/v1" style="padding:6px;width:100%;">
+            </div>
+            <div class="form-group" id="cfgApiKeyField" style="display:none;">
+                <label>API Key</label>
+                <input type="password" id="cfgApiKey" placeholder="your-api-key" style="padding:6px;width:100%;">
+            </div>
+            <div class="btn-row">
+                <button class="primary" onclick="detectService()">🔍 检测</button>
+                <button onclick="connectModel()">连接</button>
+            </div>
+            <div class="info-line" id="connInfo">点击「检测」扫描服务类型</div>
+        </div>
+
+        <div class="panel-block">
+            <h4>⚙️ 生成参数</h4>
+            <div class="form-group"><label>模型</label><select id="cfgModel"><option value="">— 先检测服务 —</option></select></div>
+            <div class="form-group"><label>温度 <span id="tempShow" style="float:right;font-size:10px;color:#888;">0.7</span></label>
+                <input type="range" min="0" max="1" step="0.05" value="0.7"
+                    oninput="document.getElementById('tempShow').textContent=this.value;document.getElementById('curTemp').textContent=this.value"></div>
+            <div class="form-group"><label>Top_P <span id="toppShow" style="float:right;font-size:10px;color:#888;">0.9</span></label>
+                <input type="range" min="0" max="1" step="0.05" value="0.9"
+                    oninput="document.getElementById('toppShow').textContent=this.value;document.getElementById('curTopp').textContent=this.value"></div>
+            <div class="form-group">
+                <label>上下文（token）</label>
+                <input type="text" id="cfgCtx" list="ctxOptions" value="16384" placeholder="4096 / 8192 / 16384"
+                    oninput="document.getElementById('curCtx').textContent=this.value" style="padding:5px 8px;">
+                <datalist id="ctxOptions">
+                    <option value="2048"><option value="4096"><option value="16384">
+                    <option value="16384"><option value="32768">
+                </datalist>
+            </div>
+            <div style="margin-top:5px;">
+                <label style="font-size:11px;color:#666;display:flex;align-items:center;gap:5px;">
+                    <input type="checkbox" id="cfgIncludePrev" checked
+                        onchange="document.getElementById('curPrev').textContent=this.checked?'是':'否'">
+                    包含前置章节
+                </label>
+            </div>
+        </div>
+
+        <div class="panel-block">
+            <h4>📐 当前设置</h4>
+            <div class="info-line" id="currentSettings">
+                温度：<span id="curTemp">0.7</span><br>
+                Top_P：<span id="curTopp">0.9</span><br>
+                上下文：<span id="curCtx">8192</span><br>
+                包含前置：<span id="curPrev">是</span>
+            </div>
+        </div>
+
+        <!-- 原始输出区域 -->
+        <div class="panel-block" id="rawOutputPanel" style="display:none;">
+            <h4 style="cursor:pointer;" onclick="toggleRawOutput()">📄 原始输出 <span id="rawOutputToggle">▼</span></h4>
+            <div id="rawOutputContent" style="display:none;">
+                <div class="form-group" style="margin-bottom:10px;">
+                    <label style="font-size:11px;color:#888;">发送给模型的提示词：
+                        <button type="button" onclick="regenerateOutput()" style="margin-left:10px;padding:3px 12px;background:#f093a0;color:white;border:none;border-radius:4px;cursor:pointer;">🔄 再次生成</button>
+                    </label>
+                    <textarea id="rawPrompt" style="height:120px;background:#f5f5f5;font-size:11px;"></textarea>
+                </div>
+                <div class="form-group">
+                    <label style="font-size:11px;color:#888;">模型原始输出：
+                        <button type="button" onclick="manualParse()" style="margin-left:10px;padding:3px 12px;background:#4285f4;color:white;border:none;border-radius:4px;cursor:pointer;">📝 解析</button>
+                    </label>
+                    <textarea id="rawResponse" style="height:200px;background:#fff8f8;font-size:11px;color:#c00;"></textarea>
+                </div>
+                <div style="font-size:11px;color:#888;margin-top:5px;">
+                    如解析失败，你可以手动从上方复制大纲内容到各章节
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 新建项目弹窗 -->
+<div class="modal-bg hidden" id="newProjectModal">
+    <div class="modal">
+        <h3>📖 创建新小说项目</h3>
+        <div class="form-group"><label>项目名称</label><input type="text" id="newName" placeholder="输入小说名称"></div>
+        <div class="modal-row">
+            <div class="form-group"><label>目标总字数</label><input type="number" id="newWords" value="100000"></div>
+            <div class="form-group"><label>章节数</label><input type="number" id="newChapters" value="20"></div>
+        </div>
+        <div class="form-group"><label>单章目标字数（选填）</label><input type="number" id="newPerChapter" placeholder="不填则平均分配"></div>
+        <div class="form-group"><label>世界观/背景</label><textarea id="newDesc" placeholder="故事的世界背景..."></textarea></div>
+        <div class="form-group"><label>风格/基调</label><textarea id="newStyle" placeholder="如：科幻悬疑，叙事风格冷峻..."></textarea></div>
+        <div class="form-group"><label>主线剧情</label><textarea id="newPlot" placeholder="故事的主要情节线..."></textarea></div>
+        <div class="form-group"><label>主要人物</label><textarea id="newChars" placeholder="主要角色..."></textarea></div>
+        <div class="form-group"><label>重要道具（追踪状态）</label><textarea id="newItems" placeholder="关键道具及初始状态..."></textarea></div>
+        <div class="form-group"><label>普通道具（仅场景描写）</label><textarea id="newOrdItems" placeholder="普通道具..."></textarea></div>
+        <div class="modal-actions">
+            <button class="cancel" onclick="hideModal('newProjectModal')">取消</button>
+            <button class="confirm success" onclick="createProject()">创建</button>
+        </div>
+    </div>
+</div>
+
+<!-- 导入项目弹窗 -->
+<div class="modal-bg hidden" id="importProjectModal">
+    <div class="modal">
+        <h3>📥 导入项目</h3>
+        <div class="form-group">
+            <label>选择 JSON 文件</label>
+            <input type="file" id="importFileInput" accept=".json,.zip" onchange="handleImportFileSelect()">
+        </div>
+        <div class="form-group" id="importPreview" style="display:none;">
+            <label>导入预览</label>
+            <div id="importPreviewContent" style="background:#f5f5f5;padding:10px;border-radius:4px;max-height:150px;overflow-y:auto;font-size:12px;"></div>
+        </div>
+        <div class="modal-actions">
+            <button class="cancel" onclick="hideModal('importProjectModal')">取消</button>
+            <button class="confirm success" id="btnConfirmImport" onclick="confirmImportProject()" disabled>确认导入</button>
+        </div>
+    </div>
+</div>
+
+<!-- 设置弹窗 -->
+<div class="modal-bg hidden" id="settingsModal">
+    <div class="modal" style="max-width:480px;">
+        <h3>⚙️ 设置</h3>
+        
+        <!-- 模型服务配置 -->
+        <div style="border-bottom:1px solid #eee;padding-bottom:12px;margin-bottom:12px;">
+            <div style="font-weight:bold;margin-bottom:8px;">🤖 模型服务</div>
+            <div class="form-group">
+                <label>服务类型</label>
+                <select id="cfgModelType" onchange="onCfgModelTypeChange()" style="padding:8px;width:100%;">
+                    <option value="ollama">Ollama（本地模型）</option>
+                    <option value="minimax">MiniMax（云端API）</option>
+                    <option value="openai">OpenAI 兼容 API</option>
+                    <option value="lmstudio">LM Studio</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>模型名称</label>
+                <input type="text" id="cfgModelName" placeholder="如：qwen2.5、gpt-4o-mini" style="padding:8px;width:100%;">
+            </div>
+            <div class="form-group" id="cfgApiEndpointField">
+                <label>API Endpoint</label>
+                <input type="text" id="cfgApiEndpoint" placeholder="http://localhost:11434" style="padding:8px;width:100%;">
+            </div>
+            <div class="form-group" id="cfgApiKeyField" style="display:none;">
+                <label>API Key</label>
+                <input type="password" id="cfgApiKey" placeholder="your-api-key" style="padding:8px;width:100%;">
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+                <button class="btn-secondary" onclick="testModelConnection()" style="padding:6px 12px;">🔗 测试连接</button>
+                <span id="cfgModelStatus" style="font-size:12px;color:#888;"></span>
+            </div>
+        </div>
+        
+        <!-- 基础设置 -->
+        <div class="form-group"><label>项目存储路径</label><input type="text" id="cfgStoragePath" value="/data/projects/" readonly style="background:#f5f5f5;color:#888;padding:8px;width:100%;"></div>
+        <div class="form-group"><label>导出格式</label>
+            <select id="cfgExportFormat"><option value="txt" selected>txt（纯文本）</option><option value="md">md（Markdown）</option></select>
+        </div>
+        
+        <div class="modal-actions"><button class="cancel" onclick="hideModal('settingsModal')">关闭</button></div>
+    </div>
+</div>
+
+<!-- 确认弹窗 -->
+<div class="modal-bg hidden" id="confirmModal">
+    <div class="modal">
+        <h3>⚠️ 确认操作</h3>
+        <p id="confirmMsg" style="font-size:13px;color:#666;line-height:1.6;"></p>
+        <div class="modal-actions">
+            <button class="cancel" onclick="hideModal('confirmModal')">取消</button>
+            <button class="confirm danger" id="confirmBtn" onclick="doConfirm()">确认</button>
+        </div>
+    </div>
+</div>
+
+<!-- 右键菜单 -->
+<div class="ctx-menu" id="ctxMenu">
+    <div class="ctx-item" onclick="ctxGenOutline()">📋 生成章节大纲</div>
+    <div class="ctx-item" onclick="ctxRegenOutline()">🔄 重新生成大纲</div>
+    <div class="ctx-item" onclick="ctxConfirm()">✅ 确认大纲</div>
+    <div class="ctx-div"></div>
+    <div class="ctx-item" onclick="ctxGenContent()">📄 生成章节内容</div>
+    <div class="ctx-item" onclick="ctxRegen()">🔄 重新生成内容</div>
+    <div class="ctx-div"></div>
+    <div class="ctx-item" onclick="ctxMoveUp()">⬆️ 上移</div>
+    <div class="ctx-item" onclick="ctxMoveDown()">⬇️ 下移</div>
+    <div class="ctx-div"></div>
+    <div class="ctx-item danger" onclick="ctxDelete()">🗑️ 删除</div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>

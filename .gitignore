@@ -1,0 +1,26 @@
+# 本地配置：含用户数据与连接信息，不要提交
+model_config.json
+
+# 运行期产生的数据（小说项目、章节正文）
+data/
+logs/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# 测试与工具产物
+tests/error.png
+tests/result.png
+tests/token_report.json
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

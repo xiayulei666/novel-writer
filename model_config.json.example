@@ -1,0 +1,8 @@
+{
+  "host": "192.168.1.100",
+  "port": 1324,
+  "type": "minimax",
+  "apiKey": "your-api-key-here",
+  "endpoint": "",
+  "model": "MiniMax-M2.7-highspeed"
+}
